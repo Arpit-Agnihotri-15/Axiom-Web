@@ -13,7 +13,7 @@ import {
   getScene4DepartureScript,
   getScene5CeremonyScript,
 } from '../systems/NarrativeScripts.ts';
-import { spawnStyledNPC, type SpawnedNPC } from './Environment.ts';
+import { getSoftParticleTexture, spawnStyledNPC, type SpawnedNPC } from './Environment.ts';
 
 export class OrphanageWorld {
   group = new THREE.Group();
@@ -60,20 +60,41 @@ export class OrphanageWorld {
     // Perimeter stone walls + stained-glass arched windows
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x524c47, roughness: 0.9 });
     this.addWall(0, -15.4, 21, 5.2, 0.8, wallMat, false); // North (with gate opening visual)
-    this.addWall(0, 11.4, 21, 5.2, 0.8, wallMat, true);
-    this.addWall(-10.2, -2, 0.8, 5.2, 27, wallMat, true);
-    this.addWall(10.2, -2, 0.8, 5.2, 27, wallMat, true);
+    this.addWall(0, 13.8, 21, 5.2, 0.8, wallMat, true);
+    this.addWall(-10.2, -1, 0.8, 5.2, 30, wallMat, true);
+    this.addWall(10.2, -1, 0.8, 5.2, 30, wallMat, true);
 
-    // Stained-glass morning light windows on west wall
+    // Stained-glass morning light windows & sunbeams on west wall
     for (const wz of [6, 0, -6]) {
+      const col = wz === 0 ? 0xfbbf24 : 0x60a5fa;
       const glass = new THREE.Mesh(
         new THREE.PlaneGeometry(1.8, 3.2),
-        new THREE.MeshBasicMaterial({ color: wz === 0 ? 0xfbbf24 : 0x60a5fa, transparent: true, opacity: 0.75 })
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.82 })
       );
       glass.position.set(-9.75, 2.7, wz);
       glass.rotation.y = Math.PI / 2;
       this.group.add(glass);
+
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.4, 1.6, 5.8, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.036,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      shaft.position.set(-7.6, 1.45, wz);
+      shaft.rotation.z = -Math.PI * 0.26;
+      this.group.add(shaft);
     }
+
+    // Warm hearth glow in common area
+    const hearth = new THREE.PointLight(0xff7b29, 2.2, 9);
+    hearth.position.set(-8.6, 1.1, -2.5);
+    this.group.add(hearth);
 
     // Max's bed & desk at spawn (south-west corner)
     this.addPropBox(-7.4, 8.8, 2.2, 0.7, 1.3, 0x4b3324);
@@ -105,7 +126,14 @@ export class OrphanageWorld {
     sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
     this.steamPoints = new THREE.Points(
       sGeo,
-      new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.18, transparent: true, opacity: 0.42, depthWrite: false })
+      new THREE.PointsMaterial({
+        color: 0xe2e8f0,
+        size: 0.34,
+        map: getSoftParticleTexture(),
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      })
     );
     this.group.add(this.steamPoints);
 
@@ -259,7 +287,7 @@ export class OrphanageWorld {
       'Step out into the stone hallway and speak with Sister Theresa [E].'
     );
 
-    return new THREE.Vector3(-5.2, 0, 8.2);
+    return new THREE.Vector3(-3.6, 0, 6.2);
   }
 
   buildCathedral(onDepartShenlong: () => void): THREE.Vector3 {
@@ -339,6 +367,9 @@ export class OrphanageWorld {
       this.altarRings.push(ring);
 
       this.colliders.push({ minX: a.pos.x - 1.0, maxX: a.pos.x + 1.0, minZ: a.pos.z - 1.0, maxZ: a.pos.z + 1.0 });
+      const aLight = new THREE.PointLight(a.color, 2.4, 9);
+      aLight.position.set(a.pos.x, 2.6, a.pos.z);
+      this.group.add(aLight);
     }
 
     const priest = spawnStyledNPC(this.group, this.npcGltf, new THREE.Vector3(0, 0, -4.6), 0, {

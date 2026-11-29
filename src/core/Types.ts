@@ -12,6 +12,8 @@ export interface Attributes {
   maxHp: number;
   mp: number;
   maxMp: number;
+  shards: number;
+  elixirs: number;
   blessed: boolean;
 }
 

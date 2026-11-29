@@ -10,6 +10,8 @@ export class ProgressionSystem {
     maxHp: 120,
     mp: 60,
     maxMp: 60,
+    shards: 15,
+    elixirs: 2,
     blessed: false,
   };
 
@@ -63,6 +65,32 @@ export class ProgressionSystem {
     this.stats.hp = this.stats.maxHp;
     this.stats.mp = this.stats.maxMp;
     this.onChange?.();
+  }
+
+  addShards(amount: number): void {
+    this.stats.shards += amount;
+    this.onChange?.();
+  }
+
+  spendShards(cost: number): boolean {
+    if (this.stats.shards < cost) return false;
+    this.stats.shards -= cost;
+    this.onChange?.();
+    return true;
+  }
+
+  addElixir(count = 1): void {
+    this.stats.elixirs += count;
+    this.onChange?.();
+  }
+
+  useElixir(): boolean {
+    if (this.stats.elixirs <= 0) return false;
+    this.stats.elixirs -= 1;
+    this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 75);
+    this.stats.mp = Math.min(this.stats.maxMp, this.stats.mp + 35);
+    this.onChange?.();
+    return true;
   }
 
   spendMp(cost: number): boolean {

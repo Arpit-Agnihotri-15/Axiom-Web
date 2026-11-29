@@ -16,11 +16,15 @@ export class PlayerController {
   private comboStep = 1;
   private attackCooldown = 0;
   private magicCooldown = 0;
+  private dashTimer = 0;
+  private dashCooldown = 0;
   private footstepTimer = 0;
   private blessingRing: THREE.Mesh;
 
   onAttack?: (combo: number) => void;
   onMagic?: () => void;
+  onUseElixir?: () => void;
+  onDash?: () => void;
   onFootstep?: () => void;
   onInteract?: () => void;
 
@@ -52,6 +56,12 @@ export class PlayerController {
       if (k === 'e') this.onInteract?.();
       if (k === 'j') this.triggerAttack();
       if (k === 'k') this.triggerMagic();
+      if (k === 'h') this.onUseElixir?.();
+      if (k === 'c' && this.dashCooldown <= 0 && this.grounded) {
+        this.dashTimer = 0.22;
+        this.dashCooldown = 0.85;
+        this.onDash?.();
+      }
       if (e.code === 'Space' && this.grounded) {
         this.velocityY = 6.6;
         this.grounded = false;
@@ -99,6 +109,10 @@ export class PlayerController {
     }
   }
 
+  isInvulnerable(): boolean {
+    return this.dashTimer > 0;
+  }
+
   update(
     dt: number,
     cameraYaw: number,
@@ -108,6 +122,8 @@ export class PlayerController {
   ): void {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.magicCooldown = Math.max(0, this.magicCooldown - dt);
+    this.dashTimer = Math.max(0, this.dashTimer - dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.anim.update(dt);
 
     if (this.blessingRing.visible) {
@@ -132,7 +148,7 @@ export class PlayerController {
 
     const moving = moveX !== 0 || moveZ !== 0;
     const sprinting = this.keys.has('shift') && !this.guarding;
-    const speed = this.guarding ? 1.8 : sprinting ? 6.4 : 3.8;
+    const speed = this.dashTimer > 0 ? 12.5 : this.guarding ? 1.8 : sprinting ? 6.6 : 4.0;
 
     if (moving && !this.anim.isBusy()) {
       const len = Math.hypot(moveX, moveZ);
@@ -144,7 +160,7 @@ export class PlayerController {
       const worldX = moveX * cosY + moveZ * sinY;
       const worldZ = -moveX * sinY + moveZ * cosY;
 
-      const targetYaw = Math.atan2(worldX, worldZ) + Math.PI;
+      const targetYaw = Math.atan2(worldX, worldZ);
       let diff = targetYaw - this.facingYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

@@ -1,4 +1,3 @@
-import './styles/main.css';
 import { Game } from './core/Game.ts';
 
 const container = document.getElementById('game-container')!;

@@ -142,8 +142,6 @@ export class Game {
 
     const heroGltf = await this.assets.loadGLTF('./assets/characters/protagonist.glb');
     const npcGltf = await this.assets.loadGLTF('./assets/characters/npc_character.glb');
-    const monsterGltf = await this.assets.loadGLTF('./assets/characters/monster_stalker.glb');
-    const dragonGltf = await this.assets.loadGLTF('./assets/characters/ryu_dragon.glb');
 
     this.player = new PlayerController(heroGltf.scene, heroGltf.animations);
     this.scene.add(this.player.root);
@@ -162,6 +160,21 @@ export class Game {
       if (!this.dialogue.isActive() && !this.paused && this.started) {
         this.combat.performPlayerMagic(this.player.position, this.player.facingYaw);
       }
+    };
+    this.player.onUseElixir = () => {
+      if (!this.dialogue.isActive() && !this.paused && this.started) {
+        if (this.progression.useElixir()) {
+          this.audio.playMagicCast();
+          this.combat.spawnDashOrHealBurst(this.player.position, 0x4ade80);
+          this.hud.spawnFloatingText(this.player.position.clone().add(new THREE.Vector3(0, 2.0, 0)), this.camera, '+75 HP', '#4ade80');
+        } else {
+          this.hud.showToast('No Elixirs left — visit Mei at Shenlong Market!');
+        }
+      }
+    };
+    this.player.onDash = () => {
+      this.audio.playSwordSlash(1);
+      this.combat.spawnDashOrHealBurst(this.player.position, 0x38bdf8);
     };
     this.player.onFootstep = () => this.audio.playFootstep();
 
@@ -190,8 +203,9 @@ export class Game {
     );
     const shenlong = new ShenlongPeakWorld(
       npcGltf,
-      monsterGltf,
-      dragonGltf,
+      () => this.assets.loadGLTF('./assets/characters/monster_stalker.glb'),
+      () => this.assets.loadGLTF('./assets/characters/demon_oni.glb'),
+      () => this.assets.loadGLTF('./assets/characters/ryu_dragon.glb'),
       this.interactions,
       this.triggers,
       this.dialogue,
@@ -219,6 +233,8 @@ export class Game {
       maxHp: 120,
       mp: 60,
       maxMp: 60,
+      shards: 15,
+      elixirs: 2,
       blessed: false,
     };
     this.progression.cluesFound.clear();
@@ -235,8 +251,13 @@ export class Game {
     await this.sceneMgr.switchTo(
       id,
       (spawn) => {
-        this.player.setPosition(spawn.x, spawn.y, spawn.z, 0);
+        this.player.setPosition(spawn.x, spawn.y, spawn.z, Math.PI);
         this.cameraCtrl.snapBehind(spawn, 0);
+        const bounds = this.sceneMgr.getActiveBounds();
+        if (this.sceneMgr.activeSceneId !== 'shenlong') {
+          this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, bounds.minX + 0.4, bounds.maxX - 0.4);
+          this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, bounds.minZ + 0.4, bounds.maxZ - 0.4);
+        }
       },
       () => {
         this.endingScreen.show(this.progression.stats, this.progression.cluesFound.size);
@@ -278,8 +299,12 @@ export class Game {
 
     this.progression.regenMp(dt);
     this.sceneMgr.update(dt, elapsed);
-    this.combat.update(dt, elapsed, this.player.position, this.player.guarding, (x, z) =>
-      this.sceneMgr.getGroundY(x, z)
+    this.combat.update(
+      dt,
+      elapsed,
+      this.player.position,
+      this.player.guarding || this.player.isInvulnerable(),
+      (x, z) => this.sceneMgr.getGroundY(x, z)
     );
 
     // Cinematic camera framing during Ryu's Power-Up / Blessing / Ascension!
@@ -304,7 +329,12 @@ export class Game {
       this.cameraCtrl.setCinematic(null, null);
     }
 
-    this.cameraCtrl.update(dt, this.player.position, (x, z) => this.sceneMgr.getGroundY(x, z));
+    this.cameraCtrl.update(
+      dt,
+      this.player.position,
+      (x, z) => this.sceneMgr.getGroundY(x, z),
+      this.sceneMgr.activeSceneId === 'shenlong' ? undefined : this.sceneMgr.getActiveBounds()
+    );
     this.composer.render();
   };
 }

@@ -80,7 +80,7 @@ export class SceneManager {
       this.rimLight.intensity = 1.25;
       this.audio.setAmbience('shenlong');
       this.scene.add(this.shenlong.group);
-      spawn = this.shenlong.build(onChapterEnd, onBossCamera);
+      spawn = await this.shenlong.build(onChapterEnd, onBossCamera);
     }
 
     onSpawn(spawn);

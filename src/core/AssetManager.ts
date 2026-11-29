@@ -43,8 +43,6 @@ export class AssetManager {
     const assets: Array<{ url: string; label: string }> = [
       { url: './assets/characters/protagonist.glb', label: 'Loading Max (Protagonist)...' },
       { url: './assets/characters/npc_character.glb', label: 'Loading Orphanage & Village NPCs...' },
-      { url: './assets/characters/monster_stalker.glb', label: 'Loading Mountain Stalkers...' },
-      { url: './assets/characters/ryu_dragon.glb', label: 'Awakening Ryu, Sovereign Dragon...' },
     ];
 
     for (let i = 0; i < assets.length; i++) {
@@ -56,5 +54,10 @@ export class AssetManager {
       });
     }
     onStatus?.('Entering Axiom...', 100);
+
+    // Warm up Shenlong Peak assets asynchronously in background
+    void this.loadGLTF('./assets/characters/monster_stalker.glb');
+    void this.loadGLTF('./assets/characters/demon_oni.glb');
+    void this.loadGLTF('./assets/characters/ryu_dragon.glb');
   }
 }

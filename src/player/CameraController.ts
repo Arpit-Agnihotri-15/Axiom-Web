@@ -77,7 +77,12 @@ export class CameraController {
     this.camera.lookAt(this.currentTarget);
   }
 
-  update(dt: number, playerPos: THREE.Vector3, getGroundY: (x: number, z: number) => number): void {
+  update(
+    dt: number,
+    playerPos: THREE.Vector3,
+    getGroundY: (x: number, z: number) => number,
+    bounds?: { minX: number; maxX: number; minZ: number; maxZ: number }
+  ): void {
     this.shakeAmount = Math.max(0, this.shakeAmount - dt * 1.9);
 
     const desiredTarget = new THREE.Vector3();
@@ -94,6 +99,10 @@ export class CameraController {
         playerPos.y + 1.35 + Math.sin(this.pitch) * this.distance,
         playerPos.z + Math.cos(this.yaw) * horiz
       );
+      if (bounds) {
+        desiredPos.x = THREE.MathUtils.clamp(desiredPos.x, bounds.minX + 0.35, bounds.maxX - 0.35);
+        desiredPos.z = THREE.MathUtils.clamp(desiredPos.z, bounds.minZ + 0.35, bounds.maxZ - 0.35);
+      }
       const minCamY = getGroundY(desiredPos.x, desiredPos.z) + 0.55;
       if (desiredPos.y < minCamY) desiredPos.y = minCamY;
     }

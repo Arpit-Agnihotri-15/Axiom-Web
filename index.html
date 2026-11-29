@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AXIOM — Part 1: Shenlong Peak</title>
+    <link rel="stylesheet" href="./src/styles/main.css" />
   </head>
   <body>
     <div id="game-container"></div>
@@ -53,6 +54,10 @@
         <div class="attr-pill"><span>DEF</span><strong id="stat-defence">10</strong></div>
         <div class="attr-pill clue"><span>CLUES</span><strong id="stat-clues">0/4</strong></div>
       </div>
+      <div class="resource-strip">
+        <div class="attr-pill shard"><span>SHARDS</span><strong id="stat-shards">15</strong></div>
+        <div class="attr-pill elixir"><span>ELIXIR [H]</span><strong id="stat-elixirs">2</strong></div>
+      </div>
       <div id="blessed-badge" class="blessed-badge hidden">DRAGON'S BLESSING ACTIVE</div>
     </div>
 
@@ -87,6 +92,8 @@
       <span><b>J / Click</b> Slash</span>
       <span><b>K</b> Magic</span>
       <span><b>L</b> Guard</span>
+      <span><b>C</b> Dash</span>
+      <span><b>H</b> Elixir</span>
       <span><b>E</b> Interact</span>
       <span><b>ESC</b> Pause</span>
     </div>
@@ -141,6 +148,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -5,6 +5,7 @@ import type { ProgressionSystem } from './ProgressionSystem.ts';
 import type { AudioManager } from '../audio/AudioManager.ts';
 import { createDragonBossMaterial } from '../vfx/DragonScaleMaterial.ts';
 import { BossVFX } from '../vfx/BossVFX.ts';
+import { getSoftParticleTexture } from '../world/Environment.ts';
 
 interface SlashArc {
   mesh: THREE.Mesh;
@@ -40,6 +41,11 @@ export interface EnemyUnit {
   timer: number;
   telegraphRing: THREE.Mesh;
   isDummy?: boolean;
+  isStaticCrystal?: boolean;
+  damage?: number;
+  shardReward?: number;
+  attackRange?: number;
+  chaseSpeed?: number;
   onDefeated?: () => void;
 }
 
@@ -209,8 +215,115 @@ export class CombatSystem {
       state: 'idle',
       timer: 0,
       telegraphRing: ring,
+      damage: 14,
+      shardReward: 7,
+      attackRange: 2.6,
+      chaseSpeed: 2.8,
       onDefeated,
     });
+  }
+
+  spawnAbyssalDemon(id: string, gltf: GLTF, pos: THREE.Vector3, onDefeated?: () => void): void {
+    const model = SkeletonUtils.clone(gltf.scene);
+    model.scale.setScalar(1.22);
+    model.position.copy(pos);
+    this.group.add(model);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.3, 2.0, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4500,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, pos.y + 0.06, pos.z);
+    this.group.add(ring);
+
+    const mixer = new THREE.AnimationMixer(model);
+    const actions: Record<string, THREE.AnimationAction> = {};
+    for (const clip of gltf.animations) {
+      const act = mixer.clipAction(clip);
+      const isLoop = clip.name === 'Idle' || clip.name === 'Walk';
+      act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
+      act.clampWhenFinished = !isLoop;
+      actions[clip.name] = act;
+    }
+    actions.Idle?.play();
+
+    this.enemies.push({
+      id,
+      name: 'Abyssal Oni Demon',
+      root: model,
+      mixer,
+      actions,
+      position: pos.clone(),
+      homePos: pos.clone(),
+      hp: 175,
+      maxHp: 175,
+      alive: true,
+      state: 'idle',
+      timer: 0,
+      telegraphRing: ring,
+      damage: 22,
+      shardReward: 14,
+      attackRange: 3.1,
+      chaseSpeed: 2.35,
+      onDefeated,
+    });
+  }
+
+  spawnSiphonCrystal(id: string, pos: THREE.Vector3, onDestroyed?: () => void): void {
+    const crystal = new THREE.Group();
+    crystal.position.copy(pos);
+    const spire = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x9333ea,
+        emissive: 0xd946ef,
+        emissiveIntensity: 1.9,
+        roughness: 0.2,
+      })
+    );
+    spire.position.y = 1.1;
+    spire.scale.set(0.85, 1.6, 0.85);
+    crystal.add(spire);
+    this.group.add(crystal);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.15, 24),
+      new THREE.MeshBasicMaterial({ color: 0xc026d3, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    crystal.add(ring);
+
+    this.enemies.push({
+      id,
+      name: 'Corrupted Siphon Crystal',
+      root: crystal,
+      mixer: new THREE.AnimationMixer(crystal),
+      actions: {},
+      position: pos.clone(),
+      homePos: pos.clone(),
+      hp: 55,
+      maxHp: 55,
+      alive: true,
+      state: 'idle',
+      timer: 0,
+      telegraphRing: ring,
+      isStaticCrystal: true,
+      shardReward: 10,
+      onDefeated: onDestroyed,
+    });
+  }
+
+  spawnDashOrHealBurst(pos: THREE.Vector3, hex: number): void {
+    this.spawnSparks(pos.clone().add(new THREE.Vector3(0, 1.0, 0)), hex);
   }
 
   setupRyuBoss(gltf: GLTF, summitAnchor: THREE.Vector3): void {
@@ -307,11 +420,11 @@ export class CombatSystem {
 
   performPlayerSlash(playerPos: THREE.Vector3, playerYaw: number, combo: number): void {
     this.audio.playSwordSlash(combo);
-    // Forward direction (note: player model faces -Z at yaw=0, +Z at yaw=PI -> world forward = (-sin(yaw), 0, -cos(yaw)))
-    const fwd = new THREE.Vector3(-Math.sin(playerYaw), 0, -Math.cos(playerYaw));
+    // Protagonist model faces +Z at yaw=0 -> world forward = (sin(yaw), 0, cos(yaw))
+    const fwd = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
 
-    // Spawn luminous crescent sword trail
-    const arcGeo = new THREE.RingGeometry(0.85, 1.55, 24, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    // Spawn luminous crescent sword trail centered along fwd (+Z at yaw=0)
+    const arcGeo = new THREE.RingGeometry(0.85, 1.55, 24, 1, Math.PI * 0.5 - Math.PI * 0.42, Math.PI * 0.84);
     const arcMat = new THREE.MeshBasicMaterial({
       color: this.progression.stats.blessed ? 0xffb830 : 0x38bdf8,
       transparent: true,
@@ -321,10 +434,10 @@ export class CombatSystem {
       depthWrite: false,
     });
     const arcMesh = new THREE.Mesh(arcGeo, arcMat);
-    arcMesh.position.copy(playerPos).add(new THREE.Vector3(0, 1.15, 0)).addScaledVector(fwd, 0.7);
+    arcMesh.position.copy(playerPos).add(new THREE.Vector3(0, 1.15, 0)).addScaledVector(fwd, 0.35);
     arcMesh.rotation.order = 'YXZ';
     arcMesh.rotation.y = playerYaw;
-    arcMesh.rotation.x = Math.PI / 2 + (combo === 1 ? 0.35 : -0.25);
+    arcMesh.rotation.x = Math.PI / 2 + (combo === 1 ? 0.25 : -0.25);
     this.group.add(arcMesh);
     this.slashArcs.push({ mesh: arcMesh, age: 0, maxAge: 0.24 });
 
@@ -360,7 +473,7 @@ export class CombatSystem {
       return;
     }
     this.audio.playMagicCast();
-    const fwd = new THREE.Vector3(-Math.sin(playerYaw), 0, -Math.cos(playerYaw));
+    const fwd = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
     const orb = new THREE.Mesh(
       new THREE.SphereGeometry(0.28, 16, 16),
       new THREE.MeshBasicMaterial({
@@ -395,6 +508,9 @@ export class CombatSystem {
       enemy.telegraphRing.visible = false;
       this.group.remove(enemy.root);
       this.spawnSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xff4433);
+      const reward = enemy.shardReward ?? 6;
+      this.progression.addShards(reward);
+      this.onFloatingText?.(enemy.position.clone().add(new THREE.Vector3(0, 2.3, 0)), `+${reward} SHARDS`, '#c084fc');
       enemy.onDefeated?.();
     } else {
       enemy.state = 'hit';
@@ -435,7 +551,15 @@ export class CombatSystem {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const points = new THREE.Points(
       geo,
-      new THREE.PointsMaterial({ color: hex, size: 0.14, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.PointsMaterial({
+        color: hex,
+        size: 0.22,
+        map: getSoftParticleTexture(),
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
     );
     this.group.add(points);
     this.sparks.push({ points, vel, age: 0 });
@@ -518,34 +642,40 @@ export class CombatSystem {
         e.root.rotation.z *= Math.exp(-dt * 8);
         continue;
       }
+      if (e.isStaticCrystal) {
+        if (e.alive) e.root.rotation.y += dt * 1.4;
+        continue;
+      }
       if (!e.alive) continue;
 
       const dist = e.position.distanceTo(playerPos);
+      const atkRange = e.attackRange ?? 2.6;
+      const spd = e.chaseSpeed ?? 2.75;
       if (e.state === 'hit') {
         e.timer -= dt;
         if (e.timer <= 0) e.state = 'chase';
       } else if (e.state === 'idle') {
-        if (dist < 11.5) {
+        if (dist < 13.5) {
           e.state = 'chase';
           e.actions.Walk?.reset().play();
         }
       } else if (e.state === 'chase') {
-        if (dist > 16) {
+        if (dist > 18) {
           e.state = 'idle';
           e.actions.Idle?.reset().play();
-        } else if (dist < 2.3) {
+        } else if (dist < atkRange - 0.3) {
           e.state = 'telegraph';
           e.timer = 0.85;
           e.actions.Telegraph?.reset().play();
-          (e.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0.75;
+          (e.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0.78;
         } else {
           const dir = playerPos.clone().sub(e.position);
           dir.y = 0;
           dir.normalize();
-          e.position.addScaledVector(dir, 2.75 * dt);
+          e.position.addScaledVector(dir, spd * dt);
           e.position.y = getGroundY(e.position.x, e.position.z);
           e.root.position.copy(e.position);
-          e.root.rotation.y = Math.atan2(dir.x, dir.z) + Math.PI;
+          e.root.rotation.y = Math.atan2(dir.x, dir.z);
           e.telegraphRing.position.set(e.position.x, e.position.y + 0.06, e.position.z);
         }
       } else if (e.state === 'telegraph') {
@@ -557,8 +687,8 @@ export class CombatSystem {
           e.timer = 0.55;
           (e.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0;
           e.actions.Attack?.reset().play();
-          if (e.position.distanceTo(playerPos) < 2.8) {
-            const dmg = this.progression.damagePlayer(14, playerGuarding);
+          if (e.position.distanceTo(playerPos) < atkRange + 0.35) {
+            const dmg = this.progression.damagePlayer(e.damage ?? 14, playerGuarding);
             if (playerGuarding) this.audio.playGuardClang();
             else this.audio.playHitImpact();
             this.onPlayerDamaged?.(dmg, playerGuarding ? 0.08 : 0.25);
@@ -586,6 +716,10 @@ export class CombatSystem {
 
       // Boss Combat Pattern
       if (this.ryuPhase === 'combat') {
+        // Track player smoothly so Ryu's head & fire breath menace Max
+        const toP = playerPos.clone().sub(this.ryuHoverAnchor);
+        const targetBossYaw = Math.atan2(toP.x, toP.z) + Math.PI * 0.22;
+        this.ryuRoot.rotation.y = THREE.MathUtils.lerp(this.ryuRoot.rotation.y, targetBossYaw, Math.min(1, dt * 1.8));
         if (this.ryuCurrentClip === '01_Idle_Menace') {
           this.ryuAttackTimer -= dt;
           (this.ryuTelegraphRing.material as THREE.MeshBasicMaterial).opacity = 0;

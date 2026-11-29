@@ -301,6 +301,20 @@ body {
   color: #38bdf8;
 }
 
+.resource-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.attr-pill.shard strong {
+  color: #c084fc;
+}
+
+.attr-pill.elixir strong {
+  color: #4ade80;
+}
+
 .blessed-badge {
   font-size: 10px;
   font-weight: 800;

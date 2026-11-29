@@ -10,6 +10,8 @@ export class HUD {
   private statMag = document.getElementById('stat-magic')!;
   private statDef = document.getElementById('stat-defence')!;
   private statClues = document.getElementById('stat-clues')!;
+  private statShards = document.getElementById('stat-shards')!;
+  private statElixirs = document.getElementById('stat-elixirs')!;
   private blessedBadge = document.getElementById('blessed-badge')!;
 
   private missionTitle = document.getElementById('mission-title')!;
@@ -34,6 +36,8 @@ export class HUD {
     this.statMag.textContent = String(stats.magic);
     this.statDef.textContent = String(stats.defence);
     this.statClues.textContent = `${clueCount}/4`;
+    this.statShards.textContent = String(stats.shards);
+    this.statElixirs.textContent = String(stats.elixirs);
     this.blessedBadge.classList.toggle('hidden', !stats.blessed);
   }
 

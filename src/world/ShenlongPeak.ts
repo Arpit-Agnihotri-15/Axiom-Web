@@ -9,15 +9,27 @@ import { CombatSystem } from '../systems/CombatSystem.ts';
 import { TriggerManager } from './TriggerManager.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { getElderRyuScript, getRyuRiddleScript, getRyujinScript } from '../systems/NarrativeScripts.ts';
-import { createLantern, createPineTree, createToriiGate, spawnStyledNPC, type SpawnedNPC } from './Environment.ts';
+import {
+  createBambooCluster,
+  createBoulder,
+  createLantern,
+  createMarketStall,
+  createPineTree,
+  createSakuraTree,
+  createToriiGate,
+  getSoftParticleTexture,
+  spawnStyledNPC,
+  type SpawnedNPC,
+} from './Environment.ts';
 
 export class ShenlongPeakWorld {
   group = new THREE.Group();
   colliders: BoxCollider[] = [];
-  bounds = { minX: -14.5, maxX: 14.5, minZ: -57.0, maxZ: 27.0 };
+  bounds = { minX: -15.0, maxX: 15.0, minZ: -57.0, maxZ: 27.0 };
 
   private npcs: SpawnedNPC[] = [];
   private mistPoints: THREE.Points | null = null;
+  private petalPoints: THREE.Points | null = null;
   private trainingDone = { offence: false, magic: false, defence: false };
   private stalkersDefeated = 0;
   private bossTriggered = false;
@@ -26,8 +38,9 @@ export class ShenlongPeakWorld {
 
   constructor(
     private npcGltf: GLTF,
-    private monsterGltf: GLTF,
-    private dragonGltf: GLTF,
+    private getMonsterGltf: () => Promise<GLTF>,
+    private getDemonGltf: () => Promise<GLTF>,
+    private getDragonGltf: () => Promise<GLTF>,
     private interactions: InteractionManager,
     private triggers: TriggerManager,
     private dialogue: DialogueSystem,
@@ -54,13 +67,18 @@ export class ShenlongPeakWorld {
     return 9.0 + Math.sin(x * 0.1) * 0.02;
   };
 
-  build(onChapterEnd: () => void, onBossCameraMode: (active: boolean) => void): THREE.Vector3 {
+  async build(onChapterEnd: () => void, onBossCameraMode: (active: boolean) => void): Promise<THREE.Vector3> {
     this.clear();
     this.onChapterEnd = onChapterEnd;
     this.onBossCameraMode = onBossCameraMode;
     this.trainingDone = { offence: false, magic: false, defence: false };
     this.stalkersDefeated = 0;
     this.bossTriggered = false;
+    const [monsterGltf, demonGltf, dragonGltf] = await Promise.all([
+      this.getMonsterGltf(),
+      this.getDemonGltf(),
+      this.getDragonGltf(),
+    ]);
 
     // 1. Sculpted Mountain Terrain Mesh matching getGroundY(x, z)
     const segX = 48;
@@ -114,17 +132,61 @@ export class ShenlongPeakWorld {
       }
     }
 
-    // Pine trees along flanks
-    for (let z = -30; z <= 22; z += 7) {
-      for (const sx of [-9.0, 9.0]) {
-        const px = sx + (Math.random() - 0.5) * 1.5;
-        this.group.add(createPineTree(new THREE.Vector3(px, this.getGroundY(px, z), z), 0.9 + Math.random() * 0.45));
+    // Lush Forest: Pines, Sakura Cherry Blossoms, Bamboo Clusters & Boulders
+    for (let z = -34; z <= 25; z += 4.2) {
+      for (const sx of [-11.8, -7.2, 12.2]) {
+        // Keep eastern village market terrace (x>5, z in -6..+9) open
+        if (sx > 5 && z > -7 && z < 10) continue;
+        const px = sx + Math.sin(z * 1.7 + sx) * 1.4;
+        const pz = z + Math.cos(z * 0.9) * 1.1;
+        const py = this.getGroundY(px, pz);
+        const r = Math.abs(Math.sin(z * 3.1 + sx));
+        if (r > 0.68) {
+          this.group.add(createSakuraTree(new THREE.Vector3(px, py, pz), 0.9 + (r - 0.5) * 0.6));
+        } else if (r > 0.42) {
+          this.group.add(createBambooCluster(new THREE.Vector3(px, py, pz), 0.95 + r * 0.35));
+        } else {
+          this.group.add(createPineTree(new THREE.Vector3(px, py, pz), 0.95 + r * 0.65));
+        }
+      }
+      if (Math.abs(Math.sin(z * 2.3)) > 0.55) {
+        const bx = z % 2 === 0 ? -5.8 : 5.8;
+        if (!(bx > 4 && z > -7 && z < 10)) {
+          this.group.add(createBoulder(new THREE.Vector3(bx, this.getGroundY(bx, z), z), 0.85));
+        }
       }
     }
+    // Feature Sakura trees flanking the Village Entrance & Market
+    this.group.add(createSakuraTree(new THREE.Vector3(-6.2, 3.0, 9.2), 1.25));
+    this.group.add(createSakuraTree(new THREE.Vector3(6.2, 3.0, 9.6), 1.25));
+    this.group.add(createSakuraTree(new THREE.Vector3(12.8, 3.0, -5.8), 1.18));
 
-    // 3. Shenlong Village Pagoda Shrines (East & West flanks of courtyard)
-    this.buildPagoda(new THREE.Vector3(-8.2, 3.0, 2.5));
-    this.buildPagoda(new THREE.Vector3(8.2, 3.0, 2.5));
+    // Falling Sakura Petals in Shenlong Village
+    const pCount = 140;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 24;
+      pPos[i * 3 + 1] = 3.2 + Math.random() * 6.5;
+      pPos[i * 3 + 2] = -12 + Math.random() * 34;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    this.petalPoints = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({
+        color: 0xf9a8d4,
+        size: 0.22,
+        map: getSoftParticleTexture(),
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      })
+    );
+    this.group.add(this.petalPoints);
+
+    // 3. Shenlong Village Pagoda & Eastern Mountain Market!
+    this.buildPagoda(new THREE.Vector3(-9.2, 3.0, 3.0));
+    this.buildVillageMarket();
 
     // Summit Arena Carved Platform & Monoliths (z = -48, y = 9.0)
     const summitDisc = new THREE.Mesh(
@@ -168,7 +230,14 @@ export class ShenlongPeakWorld {
     mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
     this.mistPoints = new THREE.Points(
       mGeo,
-      new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.45, transparent: true, opacity: 0.25, depthWrite: false })
+      new THREE.PointsMaterial({
+        color: 0x94a3b8,
+        size: 0.9,
+        map: getSoftParticleTexture(),
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      })
     );
     this.group.add(this.mistPoints);
 
@@ -247,32 +316,46 @@ export class ShenlongPeakWorld {
       this.interactions.register(item);
     }
 
-    // 7. Void Stalkers on Shadow Ridge
+    // 7. Void Stalkers, Abyssal Oni Demons & Siphon Crystals on Shadow Ridge
+    const onFiendDefeated = () => {
+      this.stalkersDefeated++;
+      this.progression.addAttributes(2, 1, 1);
+      if (this.missions.current.id === 'shenlong_ridge') {
+        this.missions.advance(1);
+        if (this.stalkersDefeated >= 4) {
+          this.audio.playMissionComplete();
+          this.missions.setMission(
+            'shenlong_summit',
+            'Summit of the Sovereign',
+            'Ascend past the final Torii Gate to the Dragon Summit Altar and face Ryu.'
+          );
+        }
+      }
+    };
+
     const stalkerSpots = [
-      new THREE.Vector3(-2.4, this.getGroundY(-2.4, -16), -16),
-      new THREE.Vector3(2.8, this.getGroundY(2.8, -22), -22),
-      new THREE.Vector3(0.0, this.getGroundY(0, -29), -29),
+      new THREE.Vector3(-2.6, this.getGroundY(-2.6, -15), -15),
+      new THREE.Vector3(2.8, this.getGroundY(2.8, -20), -20),
+      new THREE.Vector3(-1.8, this.getGroundY(-1.8, -24), -24),
     ];
     stalkerSpots.forEach((sp, idx) => {
-      this.combat.spawnVoidStalker(`stalker_${idx}`, this.monsterGltf, sp, () => {
-        this.stalkersDefeated++;
-        this.progression.addAttributes(2, 1, 1);
-        if (this.missions.current.id === 'shenlong_ridge') {
-          this.missions.advance(1);
-          if (this.stalkersDefeated >= 3) {
-            this.audio.playMissionComplete();
-            this.missions.setMission(
-              'shenlong_summit',
-              'Summit of the Sovereign',
-              'Ascend past the final Torii Gate to the Dragon Summit Altar and face Ryu.'
-            );
-          }
-        }
-      });
+      this.combat.spawnVoidStalker(`stalker_${idx}`, monsterGltf, sp, onFiendDefeated);
     });
 
+    const demonSpots = [
+      new THREE.Vector3(2.5, this.getGroundY(2.5, -27.5), -27.5),
+      new THREE.Vector3(0.0, this.getGroundY(0.0, -32.0), -32.0),
+    ];
+    demonSpots.forEach((dp, idx) => {
+      this.combat.spawnAbyssalDemon(`demon_${idx}`, demonGltf, dp, onFiendDefeated);
+    });
+
+    // Corrupted Siphon Crystals (bonus Spirit Shards for the Market!)
+    this.combat.spawnSiphonCrystal('crystal_1', new THREE.Vector3(5.2, this.getGroundY(5.2, -18), -18));
+    this.combat.spawnSiphonCrystal('crystal_2', new THREE.Vector3(-5.0, this.getGroundY(-5.0, -29), -29));
+
     // 8. Setup Ryu Dragon Boss at the Summit Altar!
-    this.combat.setupRyuBoss(this.dragonGltf, new THREE.Vector3(0, 9.1, -50));
+    this.combat.setupRyuBoss(dragonGltf, new THREE.Vector3(0, 9.1, -50));
 
     // Combat Dummy Training Hook
     this.combat.onDummyHit = () => {
@@ -389,6 +472,7 @@ export class ShenlongPeakWorld {
       onEnter: () => {
         if (this.bossTriggered) return;
         this.bossTriggered = true;
+        this.progression.healFull();
         this.audio.setAmbience('boss');
         this.onBossCameraMode?.(true);
         this.dialogue.start(
@@ -460,10 +544,200 @@ export class ShenlongPeakWorld {
       this.npcs[1].marker.visible = true; // Elder Ryu marker turns on!
       this.missions.setMission(
         'shenlong_ridge',
-        'Shadows on the Ridge',
-        'Ascend north past the Torii Gate, defeat 3 Void Stalkers, speak with Elder Ryu, and inspect the stone clues.',
-        3
+        'Shadows & Demons on the Ridge',
+        'Ascend north past the Torii Gate, defeat 4 Stalkers/Oni Demons, speak with Elder Ryu, and inspect clues.',
+        4
       );
+    }
+  }
+
+  private buildVillageMarket(): void {
+    // 3 Market Stalls along eastern terrace of Shenlong Village (x = 9.4, y = 3.0)
+    const stalls: Array<{
+      id: string;
+      z: number;
+      awning: number;
+      kind: 'forge' | 'alchemy' | 'relic';
+      merchantName: string;
+      robe: number;
+      trim: number;
+      hair: number;
+      label: string;
+      onOpen: (merchant: SpawnedNPC) => void;
+    }> = [
+      {
+        id: 'market_forge',
+        z: 5.5,
+        awning: 0x991b1b,
+        kind: 'forge',
+        merchantName: 'BLACKSMITH KAI',
+        robe: 0x451a03,
+        trim: 0xf97316,
+        hair: 0x1e293b,
+        label: 'Visit Kai\'s Dragon-Forge (Upgrade Offence)',
+        onOpen: (merchant) => {
+          merchant.talkAction?.reset().play();
+          this.dialogue.start(
+            [
+              {
+                id: 'kai_1',
+                speaker: 'BLACKSMITH KAI',
+                speakerColor: '#fb923c',
+                text: `"Welcome to Shenlong Market, traveler! You carry an Axiom blade—yet the Church forged it dull so novices can't pierce true evil. Got 10 Spirit Shards? I'll temper it! (Current Shards: ${this.progression.stats.shards})"`,
+                choices: [
+                  {
+                    label: 'Temper Blade (+3 Offence) — 10 Spirit Shards',
+                    nextId: 'kai_buy',
+                    onSelect: () => {
+                      if (this.progression.spendShards(10)) {
+                        this.progression.addAttributes(3, 0, 0);
+                        this.audio.playMissionComplete();
+                      }
+                    },
+                  },
+                  { label: 'Just browsing, thanks.', nextId: null },
+                ],
+              },
+              {
+                id: 'kai_buy',
+                speaker: 'BLACKSMITH KAI',
+                speakerColor: '#fb923c',
+                text:
+                  this.progression.stats.offence > 10
+                    ? '"Clang! Feel that dragon-steel bite! Now go cut down those Oni Demons on the ridge!"'
+                    : '"Come back once you shatter Siphon Crystals or slay Stalkers & Demons for Spirit Shards!"',
+                nextId: null,
+              },
+            ],
+            'kai_1',
+            () => merchant.idleAction?.reset().play()
+          );
+        },
+      },
+      {
+        id: 'market_alchemy',
+        z: 1.0,
+        awning: 0x065f46,
+        kind: 'alchemy',
+        merchantName: 'HERBALIST MEI',
+        robe: 0x064e3b,
+        trim: 0x6ee7b7,
+        hair: 0x27272a,
+        label: 'Visit Mei\'s Apothecary (Elixirs & Defence)',
+        onOpen: (merchant) => {
+          merchant.talkAction?.reset().play();
+          this.dialogue.start(
+            [
+              {
+                id: 'mei_1',
+                speaker: 'HERBALIST MEI',
+                speakerColor: '#34d399',
+                text: `"Care for mountain elixirs or ward charms? Press [H] anytime in battle to drink an Elixir! (Shards: ${this.progression.stats.shards} | Elixirs: ${this.progression.stats.elixirs})"`,
+                choices: [
+                  {
+                    label: 'Buy Vitality Elixir (+1 Elixir [H]) — 6 Spirit Shards',
+                    nextId: 'mei_done',
+                    onSelect: () => {
+                      if (this.progression.spendShards(6)) {
+                        this.progression.addElixir(1);
+                        this.audio.playMissionComplete();
+                      }
+                    },
+                  },
+                  {
+                    label: 'Ironbark Talisman (+3 Defence) — 10 Spirit Shards',
+                    nextId: 'mei_done',
+                    onSelect: () => {
+                      if (this.progression.spendShards(10)) {
+                        this.progression.addAttributes(0, 0, 3);
+                        this.audio.playMissionComplete();
+                      }
+                    },
+                  },
+                  { label: 'Leave stall', nextId: null },
+                ],
+              },
+              {
+                id: 'mei_done',
+                speaker: 'HERBALIST MEI',
+                speakerColor: '#34d399',
+                text: '"May Shenlong\'s mist keep your heart steady, Max. Strange cursed roots have been creeping under the ridge lately..."',
+                nextId: null,
+              },
+            ],
+            'mei_1',
+            () => merchant.idleAction?.reset().play()
+          );
+        },
+      },
+      {
+        id: 'market_relic',
+        z: -3.5,
+        awning: 0x4c1d95,
+        kind: 'relic',
+        merchantName: 'RELIC MERCHANT TARO',
+        robe: 0x3b0764,
+        trim: 0xc084fc,
+        hair: 0xd1d5db,
+        label: 'Visit Taro\'s Relic Stall (Upgrade Magic)',
+        onOpen: (merchant) => {
+          merchant.talkAction?.reset().play();
+          this.dialogue.start(
+            [
+              {
+                id: 'taro_1',
+                speaker: 'RELIC MERCHANT TARO',
+                speakerColor: '#c084fc',
+                text: `"Psst... I trade ancient Dragon-Realm relics the Axiom Church outlawed. Want to awaken your Arcane Magic? (Shards: ${this.progression.stats.shards})"`,
+                choices: [
+                  {
+                    label: 'Arcane Dragon Charm (+3 Magic) — 10 Spirit Shards',
+                    nextId: 'taro_done',
+                    onSelect: () => {
+                      if (this.progression.spendShards(10)) {
+                        this.progression.addAttributes(0, 3, 0);
+                        this.audio.playMagicCast();
+                      }
+                    },
+                  },
+                  { label: 'Maybe later.', nextId: null },
+                ],
+              },
+              {
+                id: 'taro_done',
+                speaker: 'RELIC MERCHANT TARO',
+                speakerColor: '#c084fc',
+                text: '"Remember the name Yggdrasil... the Church\'s priests buy up every relic that mentions the Parasitic Tree!"',
+                nextId: null,
+              },
+            ],
+            'taro_1',
+            () => merchant.idleAction?.reset().play()
+          );
+        },
+      },
+    ];
+
+    for (const s of stalls) {
+      const stallPos = new THREE.Vector3(9.6, 3.0, s.z);
+      this.group.add(createMarketStall(stallPos, -Math.PI / 2, s.awning, s.kind));
+      this.colliders.push({ minX: 8.8, maxX: 10.6, minZ: s.z - 1.4, maxZ: s.z + 1.4 });
+
+      const merchant = spawnStyledNPC(this.group, this.npcGltf, new THREE.Vector3(8.0, 3.0, s.z), -Math.PI / 2, {
+        robeColor: s.robe,
+        trimColor: s.trim,
+        hairColor: s.hair,
+      });
+      this.npcs.push(merchant);
+
+      this.interactions.register({
+        id: s.id,
+        label: s.label,
+        position: new THREE.Vector3(8.0, 3.0, s.z),
+        radius: 2.7,
+        enabled: true,
+        onInteract: () => s.onOpen(merchant),
+      });
     }
   }
 
@@ -538,6 +812,15 @@ export class ShenlongPeakWorld {
       }
       this.mistPoints.geometry.attributes.position.needsUpdate = true;
     }
+    if (this.petalPoints) {
+      const arr = this.petalPoints.geometry.attributes.position.array as Float32Array;
+      for (let i = 0; i < arr.length / 3; i++) {
+        arr[i * 3] += Math.sin(elapsed + i) * dt * 0.45;
+        arr[i * 3 + 1] -= dt * 0.55;
+        if (arr[i * 3 + 1] < 2.8) arr[i * 3 + 1] = 9.5;
+      }
+      this.petalPoints.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   clear(): void {
@@ -545,6 +828,7 @@ export class ShenlongPeakWorld {
     this.colliders = [];
     this.npcs = [];
     this.mistPoints = null;
+    this.petalPoints = null;
     this.interactions.clear();
     this.triggers.clear();
   }
