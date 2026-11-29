@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AXIOM — Part 1: Shenlong Peak</title>
+  </head>
+  <body>
+    <div id="game-container"></div>
+    <div id="floating-numbers"></div>
+    <div id="scene-fade"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+      <div class="axiom-emblem">AXIOM</div>
+      <div class="loading-sub">PART 1: SHENLONG PEAK</div>
+      <div class="loading-bar"><div id="loading-bar-fill"></div></div>
+      <div id="loading-status">Initializing WebGL...</div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen">
+      <div class="title-card">
+        <div class="title-eyebrow">THREE.JS • TYPESCRIPT • VITE</div>
+        <h1 class="title-logo">AXIOM</h1>
+        <div class="title-chapter">PART I — RITE OF ASCENSION: SHENLONG PEAK</div>
+        <p class="title-blurb">
+          Raised within the walls of the Axiom Church Orphanage, Max approaches the Selection Ceremony—where three
+          ancient Deity Realms await, and darker truths lie buried beneath the mountain mist.
+        </p>
+        <button id="btn-start-game" class="primary-btn">BEGIN RITE OF ASCENSION</button>
+        <div class="title-controls-note">
+          WASD Move • Drag Mouse Rotate Camera • J / Click Slash • K Magic • L Guard • E Interact • ESC Pause
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Left Player Status HUD -->
+    <div class="hud-top-left">
+      <div class="bar-row">
+        <span class="bar-label">HP</span>
+        <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp"></div></div>
+        <span id="hud-hp-text" class="bar-val">120 / 120</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">MP</span>
+        <div class="bar-track"><div id="hud-mp-fill" class="bar-fill mp"></div></div>
+        <span id="hud-mp-text" class="bar-val">60 / 60</span>
+      </div>
+      <div class="attr-strip">
+        <div class="attr-pill"><span>OFF</span><strong id="stat-offence">10</strong></div>
+        <div class="attr-pill"><span>MAG</span><strong id="stat-magic">10</strong></div>
+        <div class="attr-pill"><span>DEF</span><strong id="stat-defence">10</strong></div>
+        <div class="attr-pill clue"><span>CLUES</span><strong id="stat-clues">0/4</strong></div>
+      </div>
+      <div id="blessed-badge" class="blessed-badge hidden">DRAGON'S BLESSING ACTIVE</div>
+    </div>
+
+    <!-- Top-Right Mission Tracker -->
+    <div class="hud-top-right">
+      <div class="mission-eyebrow">CURRENT OBJECTIVE</div>
+      <div id="mission-title" class="mission-title">Morning at the Orphanage</div>
+      <div id="mission-desc" class="mission-desc">Step into the hallway and speak with Sister Theresa.</div>
+      <div id="mission-progress" class="mission-progress"></div>
+    </div>
+
+    <!-- Boss Health Bar -->
+    <div id="boss-hud" class="boss-hud hidden">
+      <div class="boss-name">RYU — SOVEREIGN DRAGON OF SHENLONG PEAK</div>
+      <div class="boss-track"><div id="boss-hp-fill" class="boss-fill"></div></div>
+    </div>
+
+    <!-- Toast Banner -->
+    <div id="hud-toast" class="hud-toast"></div>
+
+    <!-- Interaction Prompt -->
+    <div id="interact-prompt" class="interact-prompt hidden">
+      <span class="key-cap">E</span>
+      <span id="interact-label">Interact</span>
+    </div>
+
+    <!-- Compact Controls Strip -->
+    <div class="controls-strip">
+      <span><b>WASD</b> Move</span>
+      <span><b>Shift</b> Run</span>
+      <span><b>Space</b> Jump</span>
+      <span><b>J / Click</b> Slash</span>
+      <span><b>K</b> Magic</span>
+      <span><b>L</b> Guard</span>
+      <span><b>E</b> Interact</span>
+      <span><b>ESC</b> Pause</span>
+    </div>
+
+    <!-- Dialogue Panel -->
+    <div id="dialogue-panel" class="dialogue-panel hidden">
+      <div id="dialogue-speaker" class="dialogue-speaker">SPEAKER</div>
+      <div id="dialogue-text" class="dialogue-text"></div>
+      <div id="dialogue-choices" class="dialogue-choices"></div>
+      <div id="dialogue-hint" class="dialogue-hint">Press [Space], [Enter], [E] or Click to continue ▸</div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="pause-menu" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2>AXIOM — PAUSED</h2>
+        <button id="pause-resume-btn" class="primary-btn full">Resume Game</button>
+        <div class="audio-controls">
+          <button id="pause-mute-btn" class="secondary-btn">Audio: ON</button>
+          <label class="vol-wrap">
+            <span>Volume</span>
+            <input id="pause-vol-slider" type="range" min="0" max="1" step="0.05" value="0.55" />
+          </label>
+        </div>
+        <div class="jump-section">
+          <div class="jump-label">CHAPTER SELECT (DEMO / TEST)</div>
+          <div class="jump-grid">
+            <button class="secondary-btn" data-jump-scene="orphanage">Act I: Orphanage</button>
+            <button class="secondary-btn" data-jump-scene="cathedral">Selection Ceremony</button>
+            <button class="secondary-btn" data-jump-scene="shenlong">Act II: Shenlong Peak</button>
+          </div>
+        </div>
+        <button id="pause-title-btn" class="secondary-btn full">Return to Title Screen</button>
+      </div>
+    </div>
+
+    <!-- Cinematic Ending Screen -->
+    <div id="ending-screen" class="modal-backdrop hidden">
+      <div class="ending-card">
+        <div class="ending-eyebrow">PART I COMPLETE</div>
+        <h2 class="ending-title">TO BE CONTINUED...</h2>
+        <p class="ending-body">
+          Ryu ascends into the storm clouds, leaving behind the blazing Dragon's Blessing—and shattering Max's faith in
+          the Church of AXIOM. What truly sleeps beneath the Cathedral's roots? What awaits Wally in Agnira? And why does
+          Max carry the Royal Crest?
+        </p>
+        <div id="ending-stats" class="ending-stats"></div>
+        <div class="ending-actions">
+          <button id="ending-explore-btn" class="secondary-btn">Explore Shenlong Peak</button>
+          <button id="ending-replay-btn" class="primary-btn">Replay Part I</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
