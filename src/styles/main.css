@@ -376,8 +376,16 @@ body {
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
-  width: min(440px, 42vw);
+  width: min(420px, calc(100vw - 610px));
+  min-width: 260px;
   text-align: center;
+}
+
+@media (max-width: 1140px) {
+  .boss-hud {
+    top: 162px;
+    width: min(460px, 88vw);
+  }
 }
 
 .boss-name {
